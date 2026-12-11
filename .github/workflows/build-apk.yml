@@ -62,7 +62,7 @@ jobs:
           SDKMANAGER=$(find "$ANDROID_HOME/cmdline-tools" -name sdkmanager -type f 2>/dev/null | head -1)
           echo "sdkmanager: $SDKMANAGER"
           yes | "$SDKMANAGER" --licenses > /dev/null
-          "$SDKMANAGER" "platforms;android-34" "build-tools;34.0.0"
+          "$SDKMANAGER" "platforms;android-36" "build-tools;36.1.0"
 
       - name: Build release APK
         run: ./gradlew :app:assembleRelease --no-daemon
@@ -76,13 +76,13 @@ jobs:
         run: |
           echo "$KEYSTORE_BASE64" | base64 -d > /tmp/bea-release.keystore
           APK=$(ls app/build/outputs/apk/release/app-release-unsigned.apk)
-          $ANDROID_HOME/build-tools/34.0.0/apksigner sign \
+          $ANDROID_HOME/build-tools/36.1.0/apksigner sign \
             --ks /tmp/bea-release.keystore \
             --ks-key-alias "$KEY_ALIAS" \
             --ks-pass "pass:$KEYSTORE_PASSWORD" \
             --key-pass "pass:$KEY_PASSWORD" \
             --out app/build/outputs/apk/release/bea-v5.apk "$APK"
-          $ANDROID_HOME/build-tools/34.0.0/apksigner verify --verbose \
+          $ANDROID_HOME/build-tools/36.1.0/apksigner verify --verbose \
             app/build/outputs/apk/release/bea-v5.apk
           rm /tmp/bea-release.keystore
 
