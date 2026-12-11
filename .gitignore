@@ -1,0 +1,30 @@
+# Ficheiros locais e segredos — nunca vão para o GitHub
+bea-release.keystore
+bea-release.keystore.pass
+*.keystore
+*.pass
+key.pass
+
+# APKs (são gerados pelo workflow; o APK publicado está no site da BEA)
+*.apk
+*.idsig
+
+# Artefactos de build locais
+build/
+twa/app/build/
+twa/.gradle/
+*.iml
+local.properties
+
+# Ferramentas locais (JDK/SDK/Gradle) — o workflow usa as da nuvem
+tools/
+node_modules/
+package-lock.json
+
+# Ficheiros de trabalho locais
+env.sh
+local-proxy*.pem
+local-proxy*.js
+local-proxy.log
+tls-redirect.js
+bea-android-project.zip

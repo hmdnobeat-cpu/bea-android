@@ -1,0 +1,93 @@
+# BEA — build do APK na nuvem (GitHub Actions)
+#
+# Porquê: o Gradle não corre na máquina do Muse — a sandbox bloqueia
+# qualquer socket TCP da JVM (o cliente Gradle nunca fala com o daemon),
+# por isso o APK feito da forma oficial (Gradle) tem de ser compilado
+# num runner do GitHub, que é grátis para repositórios públicos.
+#
+# Como usar (só falta isto, tudo o resto já está pronto):
+#   1. Criar um repositório GitHub novo (ex.: "bea-android") e enviar
+#      para lá o conteúdo de ~/workspace/bea-android/ (a pasta twa/ é
+#      o projeto Gradle; o workflow vive em .github/workflows/).
+#   2. No repositório, em Settings → Secrets and variables → Actions,
+#      criar estes 4 segredos (nunca escrevê-los aqui nem no código):
+#        ANDROID_KEYSTORE_BASE64 — o ficheiro bea-release.keystore em
+#          base64 (gerar com: base64 -w0 bea-release.keystore)
+#        KEYSTORE_PASSWORD       — a senha da keystore
+#        KEY_ALIAS               — bea
+#        KEY_PASSWORD            — a senha da chave (a mesma da keystore)
+#   3. Correr o workflow ( separador Actions → "Build BEA APK" → Run workflow ).
+#      O APK assinado sai como artefacto "bea-v5-apk" e, se houver uma tag
+#      v*, também como ficheiro da release.
+#
+# O APK sai com a MESMA chave de assinatura das v2/v3/v4, por isso instala
+# por cima sem conflito de assinatura. versionCode/versionName estão em
+# twa/app/build.gradle (neste momento 5 / "5").
+
+name: Build BEA APK
+
+on:
+  workflow_dispatch:
+  push:
+    tags:
+      - 'v*'
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    env:
+      ANDROID_HOME: /usr/local/lib/android/sdk
+      ANDROID_SDK_ROOT: /usr/local/lib/android/sdk
+    defaults:
+      run:
+        working-directory: twa
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Install SDK packages
+        # O runner ubuntu-latest já traz o Android SDK pré-instalado,
+        # mas o sdkmanager não está no PATH — está em
+        # $ANDROID_HOME/cmdline-tools/<versão>/bin/sdkmanager.
+        # A action android-actions/setup-android@v3 foi retirada porque
+        # tenta instalar o pacote 'tools', que já não existe no repositório
+        # do SDK, e falhava o build.
+        run: |
+          SDKMANAGER=$(find "$ANDROID_HOME/cmdline-tools" -name sdkmanager -type f 2>/dev/null | head -1)
+          echo "sdkmanager: $SDKMANAGER"
+          yes | "$SDKMANAGER" --licenses > /dev/null
+          "$SDKMANAGER" "platforms;android-34" "build-tools;34.0.0"
+
+      - name: Build release APK
+        run: ./gradlew :app:assembleRelease --no-daemon
+
+      - name: Sign APK
+        env:
+          KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          echo "$KEYSTORE_BASE64" | base64 -d > /tmp/bea-release.keystore
+          APK=$(ls app/build/outputs/apk/release/app-release-unsigned.apk)
+          $ANDROID_HOME/build-tools/34.0.0/apksigner sign \
+            --ks /tmp/bea-release.keystore \
+            --ks-key-alias "$KEY_ALIAS" \
+            --ks-pass "pass:$KEYSTORE_PASSWORD" \
+            --key-pass "pass:$KEY_PASSWORD" \
+            --out app/build/outputs/apk/release/bea-v5.apk "$APK"
+          $ANDROID_HOME/build-tools/34.0.0/apksigner verify --verbose \
+            app/build/outputs/apk/release/bea-v5.apk
+          rm /tmp/bea-release.keystore
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: bea-v5-apk
+          path: twa/app/build/outputs/apk/release/bea-v5.apk
